@@ -126,6 +126,7 @@ export class ModelSettingsComponent implements OnInit {
   providers = [
     { value: 'groq', label: 'Groq (online)' },
     { value: 'google', label: 'Google Gemini (online)' },
+    { value: 'regolo', label: 'Regolo.ai (online)' },
     { value: 'local', label: 'OpenAI-compatible / Server locale' },
   ];
 
@@ -180,7 +181,7 @@ export class ModelSettingsComponent implements OnInit {
     return options;
   }
 
-  /** Campo di testo libero solo se la lista non è disponibile (server locale irraggiungibile o provider sconosciuto). */
+  /** Campo libero per Regolo.ai e per gli altri provider senza una lista disponibile. */
   useManualModel(agent: AgentConfig): boolean {
     const provider = this.form[agent.provider];
     if (provider === 'local') {
@@ -199,6 +200,9 @@ export class ModelSettingsComponent implements OnInit {
   }
 
   onProviderChange(agent: AgentConfig, provider: string): void {
+    if (provider === 'regolo' && this.form[agent.provider] !== 'regolo') {
+      this.form[agent.model] = '';
+    }
     this.form[agent.provider] = provider;
     const cloud = CLOUD_MODELS[provider];
     if (cloud && !cloud.some((option) => option.id === this.form[agent.model])) {
@@ -232,7 +236,11 @@ export class ModelSettingsComponent implements OnInit {
       });
       if ((this.form[agent.url]?.trim() ?? '') !== url) return; // l'URL è cambiato nel frattempo
       this.setLocal(agent.id, { status: 'ok', models: result.models, error: '', url });
-      if (!this.form[agent.model]?.trim() && result.models.length) {
+      if (
+        this.form[agent.provider] === 'local' &&
+        !this.form[agent.model]?.trim() &&
+        result.models.length
+      ) {
         this.form[agent.model] = result.models[0];
       }
     } catch (e: any) {
@@ -255,15 +263,21 @@ export class ModelSettingsComponent implements OnInit {
   }
 
   async save() {
-    if (this.saving()) return;
+    const classifierModel = this.form.classifier_model.trim();
+    const responderModel = this.form.responder_model.trim();
+    if (this.saving() || !classifierModel || !responderModel) return;
     this.saving.set(true);
     this.saved.set(false);
     this.error.set(null);
     try {
       const payload = {
         ...this.form,
-        classifier_base_url: this.form.classifier_base_url?.trim() || null,
-        responder_base_url: this.form.responder_base_url?.trim() || null,
+        classifier_model: classifierModel,
+        responder_model: responderModel,
+        classifier_base_url:
+          this.form.classifier_provider === 'regolo' ? null : this.form.classifier_base_url?.trim() || null,
+        responder_base_url:
+          this.form.responder_provider === 'regolo' ? null : this.form.responder_base_url?.trim() || null,
       };
       await this.api.invoke(updateAiSettingsApiAiSettingsPut, {
         body: payload,

@@ -1,0 +1,9 @@
+# Overlay di produzione per il worker che usa Regolo.ai.
+services:
+  worker:
+    secrets:
+      - regolo_api_key
+
+secrets:
+  regolo_api_key:
+    file: ${REGOLO_API_KEY_FILE:-/home/operatore/secrets/regolo_api_key}

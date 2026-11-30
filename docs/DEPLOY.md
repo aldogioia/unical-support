@@ -100,6 +100,18 @@ Avviare Beat dopo che backend e worker risultano disponibili. Verificare login, 
 
 `up` ricrea i container applicativi quando l'immagine è cambiata; i volumi rimangono quelli esistenti. Non usare `down -v` o cancellare volumi per un aggiornamento. Redis non ha persistenza nel Compose corrente: lasciarlo attivo per conservare le code.
 
+## Regolo.ai
+
+L’overlay `docker-compose.regolo.yml` monta la chiave solo nel worker. In produzione, salvare la chiave come unica riga in `/home/operatore/secrets/regolo_api_key`, con permessi `0600`. Per un percorso diverso impostare `REGOLO_API_KEY_FILE` nel `.env` di Compose. In sviluppo aggiungere `REGOLO_API_KEY` al `.env` locale e riavviare il worker.
+
+Dopo aver distribuito il codice e salvato la chiave, includere `-f docker-compose.regolo.yml` nei comandi Compose di produzione. Per applicare il secret o ruotare la chiave ricreare il worker con il comando seguente. Includere anche `-f docker-compose.observability.yml` se Langfuse è attivo.
+
+```bash
+docker compose -p unical_support -f docker-compose.prod.yml -f docker-compose.smtp.yml -f docker-compose.regolo.yml up -d --no-deps --force-recreate worker
+```
+
+Da **Impostazioni → Modelli AI**, selezionare **Regolo.ai** per il classificatore, il risponditore o entrambi. Inserire gli ID dei modelli chat abilitati per quella chiave, come riportati nel [catalogo Regolo](https://docs.regolo.ai/models/catalog/). Il modello del risponditore normalizza anche i documenti. Dopo il salvataggio, verificare con un’email di prova la categoria e la bozza con fonti, e con un documento di prova la normalizzazione. La ricerca documentale continua a richiedere la chiave Google per gli embedding esistenti.
+
 ## Langfuse interno, attivazione separata
 
 Il normale aggiornamento applica la correzione delle fonti e rimuove il badge; il monitoraggio resta disabilitato finché non viene configurato. Seguire [OBSERVABILITY](OBSERVABILITY.md) per avviare `docker-compose.langfuse.yml` con il progetto separato `unical_langfuse`, creare il progetto e le chiavi, e abilitare il worker.

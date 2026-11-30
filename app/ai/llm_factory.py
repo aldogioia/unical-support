@@ -7,6 +7,8 @@ from app.db.database import session_scope
 
 logger = logging.getLogger(__name__)
 
+REGOLO_BASE_URL = "https://api.regolo.ai/v1"
+
 # Fallback: usati solo se non si riesce a leggere ai_settings dal DB
 # (es. tabella non ancora migrata, DB momentaneamente non raggiungibile).
 DEFAULT_CLASSIFIER_PROVIDER = "groq"
@@ -51,6 +53,7 @@ def _build_llm(provider: str, model: str, base_url: str | None, temperature: flo
 
     - "groq"   -> ChatGroq (cloud, richiede GROQ_API_KEY)
     - "google" -> ChatGoogleGenerativeAI (cloud, richiede GOOGLE_API_KEY)
+    - "regolo" -> ChatOpenAI puntato all'API di Regolo.ai (richiede REGOLO_API_KEY)
     - "local"  -> ChatOpenAI puntato a un server locale compatibile con
                   l'API OpenAI (Ollama, LM Studio, vLLM, llama.cpp server, ecc.)
                   Richiede "base_url" (es. http://host.docker.internal:11434/v1
@@ -68,6 +71,18 @@ def _build_llm(provider: str, model: str, base_url: str | None, temperature: flo
     if provider == "google":
         return ChatGoogleGenerativeAI(model=model, temperature=temperature, google_api_key=settings.GOOGLE_API_KEY, callbacks=callbacks)
 
+    if provider == "regolo":
+        api_key = settings.REGOLO_API_KEY.get_secret_value().strip()
+        if not api_key:
+            raise ValueError("Provider 'regolo' selezionato: configura REGOLO_API_KEY nel worker.")
+        return ChatOpenAI(
+            model=model,
+            temperature=temperature,
+            base_url=REGOLO_BASE_URL,
+            api_key=api_key,
+            callbacks=callbacks,
+        )
+
     if provider == "local":
         if not base_url:
             raise ValueError(
@@ -82,7 +97,7 @@ def _build_llm(provider: str, model: str, base_url: str | None, temperature: flo
             api_key="not-needed",  # molti server locali ignorano l'api_key, ma il client la richiede comunque
         )
 
-    raise ValueError(f"Provider LLM non supportato: '{provider}'. Usa 'groq', 'google' o 'local'.")
+    raise ValueError(f"Provider LLM non supportato: '{provider}'. Usa 'groq', 'google', 'regolo' o 'local'.")
 
 
 def get_classifier_llm():

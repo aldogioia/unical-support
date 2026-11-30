@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     GOOGLE_API_KEY: str = ""
     GOOGLE_API_KEY_2: str = ""
     GROQ_API_KEY: str = ""
+    REGOLO_API_KEY: SecretStr = SecretStr('')
     FEEDBACK_EMAIL_SENDER: str = ""
     FEEDBACK_EMAIL_PASSWORD: str = ""
     FEEDBACK_EMAIL_RECIPIENT: str = ""

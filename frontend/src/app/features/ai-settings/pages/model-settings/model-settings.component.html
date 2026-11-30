@@ -271,6 +271,12 @@
                           required
                           [disabled]="saving()"
                         />
+                        @if (form[agent.provider] === "regolo") {
+                          <p class="field-hint">
+                            Usa l’identificativo di un modello chat abilitato per
+                            la chiave Regolo.ai configurata sul server.
+                          </p>
+                        }
                         @if (
                           form[agent.provider] === "local" &&
                           manualModel()[agent.id] &&

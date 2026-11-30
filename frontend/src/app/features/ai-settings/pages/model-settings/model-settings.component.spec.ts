@@ -145,6 +145,41 @@ describe('Model name drop-down', () => {
     fixture.destroy();
   }));
 
+  it('saves Regolo with the account model ID and no local server URL', fakeAsync(() => {
+    stored = { ...stored, responder_base_url: 'http://gpu:11434/v1' };
+    const fixture = open();
+    const provider: HTMLSelectElement = fixture.nativeElement.querySelector('#responder-provider');
+    provider.value = 'regolo';
+    provider.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    flushMicrotasks();
+    fixture.detectChanges();
+
+    const model: HTMLInputElement = fixture.nativeElement.querySelector('input#responder-model');
+    expect(model.value).toBe('');
+    expect(fixture.nativeElement.querySelector('#responder-url')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBeTrue();
+
+    model.value = ' client-chat-model ';
+    model.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('button[type="submit"]').click();
+    flushMicrotasks();
+    expect(api.invoke).toHaveBeenCalledWith(updateAiSettingsApiAiSettingsPut, {
+      body: {
+        classifier_provider: 'groq',
+        classifier_model: 'llama-3.3-70b-versatile',
+        classifier_base_url: null,
+        responder_provider: 'regolo',
+        responder_model: 'client-chat-model',
+        responder_base_url: null,
+      },
+    });
+    expect(api.invoke).not.toHaveBeenCalledWith(listLocalModelsApiAiSettingsLocalModelsGet, jasmine.anything());
+    tick(3000);
+    fixture.destroy();
+  }));
+
   it('loads the models of a local server when it is selected', fakeAsync(() => {
     const fixture = open(),
       component = fixture.componentInstance;

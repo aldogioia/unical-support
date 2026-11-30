@@ -71,7 +71,7 @@ I paragrafi formano i chunk; paragrafi molto lunghi usano uno splitter di fallba
 
 Il retrieval usa il link corrente della tabella documenti, anche se i metadati vettoriali sono precedenti. Comunica `reference_url` e `citation_allowed`. Un documento senza link valido può fornire fatti, ma non viene citato con un nome isolato o un URL inventato. I tool di salvataggio rifiutano link non recuperati e richiedono una precedente ricerca con fonti utilizzabili.
 
-Classifier e responder usano LangGraph/LangChain. I provider configurabili sono Groq, Google e un endpoint locale compatibile OpenAI. La configurazione effettiva proviene dal database; i default nel codice sono fallback. Il worker di produzione usa la rete host per raggiungere il tunnel LLM già presente sulla macchina. Il deploy non avvia né riconfigura quel tunnel.
+Classifier e responder usano LangGraph/LangChain. I provider configurabili sono Groq, Google, Regolo.ai e un endpoint locale compatibile OpenAI. Regolo.ai usa l’endpoint `https://api.regolo.ai/v1` e legge la chiave dai secret del worker. La scelta di provider e modello proviene dal database. I default nel codice sono fallback. Il worker di produzione usa la rete host per raggiungere il tunnel LLM già presente sulla macchina. Il deploy non avvia né riconfigura quel tunnel.
 
 Le risposte sono generate dinamicamente: non ci sono template testuali precompilati. La lingua è la prima riconoscibile nel corpo corrente, senza influenza dell'oggetto, delle firme o dei messaggi citati. Il prompt richiede una sola lingua, concisione, tono cordiale e paragrafi senza hard wrapping. I nomi propri e i titoli ufficiali possono mantenere la forma originale. Il fallback linguistico resta configurabile quando la lingua non è identificabile.
 
