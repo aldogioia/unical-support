@@ -102,15 +102,15 @@ Avviare Beat dopo che backend e worker risultano disponibili. Verificare login, 
 
 ## Regolo.ai
 
-L’overlay `docker-compose.regolo.yml` monta la chiave solo nel worker. In produzione, salvare la chiave come unica riga in `/home/operatore/secrets/regolo_api_key`, con permessi `0600`. Per un percorso diverso impostare `REGOLO_API_KEY_FILE` nel `.env` di Compose. In sviluppo aggiungere `REGOLO_API_KEY` al `.env` locale e riavviare il worker.
+L’overlay `docker-compose.regolo.yml` monta la chiave nel worker, che la usa per chiamare i modelli, e nel backend, che la usa solo per leggere l’elenco dei modelli chat mostrato nelle impostazioni. Il browser non riceve mai la chiave. In produzione, salvare la chiave come unica riga in `/home/operatore/secrets/regolo_api_key`, con permessi `0600`. Per un percorso diverso impostare `REGOLO_API_KEY_FILE` nel `.env` di Compose. In sviluppo aggiungere `REGOLO_API_KEY` al `.env` locale e riavviare backend e worker.
 
-Dopo aver distribuito il codice e salvato la chiave, includere `-f docker-compose.regolo.yml` nei comandi Compose di produzione. Per applicare il secret o ruotare la chiave ricreare il worker con il comando seguente. Includere anche `-f docker-compose.observability.yml` se Langfuse è attivo.
+Dopo aver distribuito il codice e salvato la chiave, includere `-f docker-compose.regolo.yml` nei comandi Compose di produzione. Per applicare il secret o ruotare la chiave ricreare backend e worker con il comando seguente. Includere anche `-f docker-compose.observability.yml` se Langfuse è attivo.
 
 ```bash
-docker compose -p unical_support -f docker-compose.prod.yml -f docker-compose.smtp.yml -f docker-compose.regolo.yml up -d --no-deps --force-recreate worker
+docker compose -p unical_support -f docker-compose.prod.yml -f docker-compose.smtp.yml -f docker-compose.regolo.yml up -d --no-deps --force-recreate backend worker
 ```
 
-Da **Impostazioni → Modelli AI**, selezionare **Regolo.ai** per il classificatore, il risponditore o entrambi. Inserire gli ID dei modelli chat abilitati per quella chiave, come riportati nel [catalogo Regolo](https://docs.regolo.ai/models/catalog/). Il modello del risponditore normalizza anche i documenti. Dopo il salvataggio, verificare con un’email di prova la categoria e la bozza con fonti, e con un documento di prova la normalizzazione. La ricerca documentale continua a richiedere la chiave Google per gli embedding esistenti.
+Da **Impostazioni → Modelli AI**, selezionare **Regolo.ai** per il classificatore, il risponditore o entrambi, poi scegliere il modello dal menu: il backend legge dal [catalogo Regolo](https://docs.regolo.ai/models/catalog/) i soli modelli chat disponibili per la chiave (niente embedding, rerank o immagini) e tiene l’elenco in cache per cinque minuti; **Ricarica lista** lo rilegge subito. Se la chiave manca nel backend o Regolo non risponde, la pagina mostra l’errore e consente di scrivere l’ID a mano. Il modello del risponditore normalizza anche i documenti. Dopo il salvataggio, verificare con un’email di prova la categoria e la bozza con fonti, e con un documento di prova la normalizzazione. La ricerca documentale continua a richiedere la chiave Google per gli embedding esistenti.
 
 ## Langfuse interno, attivazione separata
 

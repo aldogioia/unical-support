@@ -1,5 +1,10 @@
-# Overlay di produzione per il worker che usa Regolo.ai.
+# Overlay di produzione per Regolo.ai.
+# Il worker usa la chiave per chiamare i modelli; il backend la usa solo per
+# leggere l'elenco dei modelli mostrato in Impostazioni → Modelli AI.
 services:
+  backend:
+    secrets:
+      - regolo_api_key
   worker:
     secrets:
       - regolo_api_key

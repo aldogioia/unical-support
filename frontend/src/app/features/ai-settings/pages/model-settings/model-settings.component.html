@@ -278,9 +278,9 @@
                           </p>
                         }
                         @if (
-                          form[agent.provider] === "local" &&
+                          hasListedModels(agent) &&
                           manualModel()[agent.id] &&
-                          localState(agent).status !== "error"
+                          listStatus(agent) !== "error"
                         ) {
                           <button
                             type="button"
@@ -288,7 +288,11 @@
                             [disabled]="saving()"
                             (click)="setManualModel(agent, false)"
                           >
-                            Scegli dalla lista del server
+                            {{
+                              form[agent.provider] === "regolo"
+                                ? "Scegli dalla lista di Regolo.ai"
+                                : "Scegli dalla lista del server"
+                            }}
                           </button>
                         }
                       } @else {
@@ -300,13 +304,13 @@
                             [(ngModel)]="form[agent.model]"
                             required
                             [disabled]="
-                              saving() || localState(agent).status === 'loading'
+                              saving() || listStatus(agent) === 'loading'
                             "
                           >
                             @if (!modelOptions(agent).length) {
                               <option value="" disabled>
                                 {{
-                                  localState(agent).status === "loading"
+                                  listStatus(agent) === "loading"
                                     ? "Caricamento modelli…"
                                     : "Nessun modello disponibile"
                                 }}
@@ -318,20 +322,20 @@
                               </option>
                             }
                           </select>
-                          @if (form[agent.provider] === "local") {
+                          @if (hasListedModels(agent)) {
                             <button
                               type="button"
                               class="btn btn-outline btn-sm model-refresh"
                               [disabled]="
-                                saving() || localState(agent).status === 'loading'
+                                saving() || listStatus(agent) === 'loading'
                               "
-                              (click)="loadLocalModels(agent)"
+                              (click)="refreshModels(agent)"
                             >
                               Ricarica lista
                             </button>
                           }
                         </div>
-                        @if (form[agent.provider] === "local") {
+                        @if (hasListedModels(agent)) {
                           <button
                             type="button"
                             class="btn btn-ghost btn-sm model-mode"
@@ -361,6 +365,33 @@
                               <ds-icon name="warning" />{{
                                 localState(agent).error
                               }}
+                              Puoi comunque scrivere il nome a mano.
+                            </p>
+                          }
+                        }
+                      }
+                      @if (form[agent.provider] === "regolo") {
+                        @switch (regolo().status) {
+                          @case ("loading") {
+                            <p class="field-hint" role="status">
+                              Lettura dei modelli da Regolo.ai…
+                            </p>
+                          }
+                          @case ("ok") {
+                            @if (regoloDescription(agent); as description) {
+                              <p class="field-hint model-description">
+                                {{ description }}
+                              </p>
+                            }
+                            <p class="field-hint model-ok" role="status">
+                              <ds-icon name="check" />Chiave Regolo.ai valida:
+                              {{ regolo().models.length }} modelli chat
+                              disponibili.
+                            </p>
+                          }
+                          @case ("error") {
+                            <p class="field-hint model-error" role="alert">
+                              <ds-icon name="warning" />{{ regolo().error }}
                               Puoi comunque scrivere il nome a mano.
                             </p>
                           }

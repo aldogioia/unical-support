@@ -25,3 +25,13 @@ class AISettingsUpdate(BaseModel):
 class LocalModelsResponse(BaseModel):
     base_url: str
     models: list[str]
+
+
+class RegoloModel(BaseModel):
+    id: str
+    description: str | None = None
+    max_input_tokens: int | None = None
+
+
+class RegoloModelsResponse(BaseModel):
+    models: list[RegoloModel]

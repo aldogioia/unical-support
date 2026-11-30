@@ -77,6 +77,13 @@
 .model-error {
   color: var(--ds-danger);
 }
+.model-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
 .agent-status {
   border-top: var(--ds-container-stroke) solid var(--ds-border);
   margin-top: 25px;

@@ -9,6 +9,7 @@ import { Api } from '../../../../core/api/api';
 import { updateAiSettingsApiAiSettingsPut } from '../../../../core/api/fn/ai-settings/update-ai-settings-api-ai-settings-put';
 import { listLocalModelsApiAiSettingsLocalModelsGet } from '../../../../core/api/fn/ai-settings/list-local-models-api-ai-settings-local-models-get';
 import { readAiSettingsApiAiSettingsGet } from '../../../../core/api/fn/ai-settings/read-ai-settings-api-ai-settings-get';
+import { listRegoloModelsApiAiSettingsRegoloModelsGet } from '../../../../core/api/fn/ai-settings/list-regolo-models-api-ai-settings-regolo-models-get';
 import { CLOUD_MODELS, ModelSettingsComponent } from './model-settings.component';
 import { ThemePreferencesService } from '../../../../core/services/theme-preferences.service';
 
@@ -89,12 +90,18 @@ describe('Model name drop-down', () => {
   let api: jasmine.SpyObj<Api>;
   let stored: any;
   let local: () => Promise<any>;
+  let regolo: () => Promise<any>;
   beforeEach(async () => {
     stored = { ...settings, classifier_model: 'llama-3.3-70b-versatile', responder_model: 'gemini-3.5-flash-lite' };
     local = () => Promise.resolve({ base_url: 'http://gpu:11434/v1', models: ['gemma3:12b', 'kimi-k2'] });
+    regolo = () => Promise.resolve({ models: [
+      { id: 'gpt-oss-120b', description: 'Modello open-weight di OpenAI', max_input_tokens: 128000 },
+      { id: 'Llama-3.3-70B-Instruct', description: null, max_input_tokens: null },
+    ] });
     api = jasmine.createSpyObj<Api>('Api', ['invoke']);
     api.invoke.and.callFake(((operation: unknown) => {
       if (operation === listLocalModelsApiAiSettingsLocalModelsGet) return local();
+      if (operation === listRegoloModelsApiAiSettingsRegoloModelsGet) return regolo();
       if (operation === readAiSettingsApiAiSettingsGet) return Promise.resolve(stored);
       return Promise.resolve(stored);
     }) as any);
@@ -145,16 +152,65 @@ describe('Model name drop-down', () => {
     fixture.destroy();
   }));
 
-  it('saves Regolo with the account model ID and no local server URL', fakeAsync(() => {
-    stored = { ...stored, responder_base_url: 'http://gpu:11434/v1' };
-    const fixture = open();
+  function chooseRegolo(fixture: any) {
     const provider: HTMLSelectElement = fixture.nativeElement.querySelector('#responder-provider');
     provider.value = 'regolo';
     provider.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     flushMicrotasks();
     fixture.detectChanges();
+  }
 
+  it('lists the Regolo chat models of the server key and saves the chosen one', fakeAsync(() => {
+    stored = { ...stored, responder_base_url: 'http://gpu:11434/v1' };
+    const fixture = open();
+    chooseRegolo(fixture);
+
+    expect(api.invoke).toHaveBeenCalledWith(listRegoloModelsApiAiSettingsRegoloModelsGet, {});
+    expect(fixture.nativeElement.querySelector('select#responder-model')).not.toBeNull();
+    expect(options(fixture, 'responder-model')).toEqual(['gpt-oss-120b', 'Llama-3.3-70B-Instruct']);
+    expect(fixture.nativeElement.querySelector('#responder-model option').textContent).toContain('128K token');
+    expect(fixture.nativeElement.querySelector('.model-ok').textContent).toContain('2 modelli chat');
+    expect(fixture.nativeElement.querySelector('.model-description').textContent).toContain('open-weight');
+    expect(fixture.nativeElement.querySelector('#responder-url')).toBeNull();
+
+    const model: HTMLSelectElement = fixture.nativeElement.querySelector('select#responder-model');
+    model.value = 'Llama-3.3-70B-Instruct';
+    model.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('button[type="submit"]').click();
+    flushMicrotasks();
+    expect(api.invoke).toHaveBeenCalledWith(updateAiSettingsApiAiSettingsPut, {
+      body: {
+        classifier_provider: 'groq',
+        classifier_model: 'llama-3.3-70b-versatile',
+        classifier_base_url: null,
+        responder_provider: 'regolo',
+        responder_model: 'Llama-3.3-70B-Instruct',
+        responder_base_url: null,
+      },
+    });
+    tick(3000);
+    fixture.destroy();
+  }));
+
+  it('refreshes the Regolo list on demand and loads it on start', fakeAsync(() => {
+    stored = { ...stored, classifier_provider: 'regolo', classifier_model: 'gpt-oss-120b' };
+    const fixture = open();
+    expect(options(fixture, 'classifier-model')).toEqual(['gpt-oss-120b', 'Llama-3.3-70B-Instruct']);
+    fixture.nativeElement.querySelector('.model-refresh').click();
+    flushMicrotasks();
+    expect(api.invoke).toHaveBeenCalledWith(listRegoloModelsApiAiSettingsRegoloModelsGet, { refresh: true });
+    fixture.destroy();
+  }));
+
+  it('falls back to typing the Regolo model ID when the key is missing', fakeAsync(() => {
+    stored = { ...stored, responder_base_url: 'http://gpu:11434/v1' };
+    regolo = () => Promise.reject({ status: 503, error: { detail: 'REGOLO_API_KEY non è configurata nel backend' } });
+    const fixture = open();
+    chooseRegolo(fixture);
+
+    expect(fixture.nativeElement.querySelector('.model-error').textContent).toContain('REGOLO_API_KEY');
     const model: HTMLInputElement = fixture.nativeElement.querySelector('input#responder-model');
     expect(model.value).toBe('');
     expect(fixture.nativeElement.querySelector('#responder-url')).toBeNull();

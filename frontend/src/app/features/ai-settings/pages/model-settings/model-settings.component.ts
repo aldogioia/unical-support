@@ -16,6 +16,8 @@ import { readAiSettingsApiAiSettingsGet } from '../../../../core/api/fn/ai-setti
 import { updateAiSettingsApiAiSettingsPut } from '../../../../core/api/fn/ai-settings/update-ai-settings-api-ai-settings-put';
 import { AiSettingsResponse } from '../../../../core/api/models/ai-settings-response';
 import { listLocalModelsApiAiSettingsLocalModelsGet } from '../../../../core/api/fn/ai-settings/list-local-models-api-ai-settings-local-models-get';
+import { listRegoloModelsApiAiSettingsRegoloModelsGet } from '../../../../core/api/fn/ai-settings/list-regolo-models-api-ai-settings-regolo-models-get';
+import { RegoloModel } from '../../../../core/api/models/regolo-model';
 
 export interface ModelOption {
   id: string;
@@ -51,9 +53,23 @@ export interface LocalModelsState {
   url: string;
 }
 
+export interface RegoloModelsState {
+  status: 'idle' | 'loading' | 'ok' | 'error';
+  models: RegoloModel[];
+  error: string;
+}
+
 type AgentConfig = ModelSettingsComponent['agents'][number];
 
 const IDLE_LOCAL: LocalModelsState = { status: 'idle', models: [], error: '', url: '' };
+
+/** Provider con la lista dei modelli letta dal backend invece che fissa nel codice. */
+const LISTED_PROVIDERS = ['local', 'regolo'];
+
+export function regoloLabel(model: RegoloModel): string {
+  const tokens = model.max_input_tokens;
+  return tokens ? `${model.id} · ${Math.round(tokens / 1000)}K token di contesto` : model.id;
+}
 
 @Component({
   selector: 'app-model-settings',
@@ -103,7 +119,10 @@ export class ModelSettingsComponent implements OnInit {
     responder: IDLE_LOCAL,
   });
 
-  /** Per il server locale: l'admin preferisce scrivere il nome del modello invece di sceglierlo dalla lista. */
+  /** Modelli chat di Regolo.ai per la chiave del server: una sola lista per entrambi gli agenti. */
+  readonly regolo = signal<RegoloModelsState>({ status: 'idle', models: [], error: '' });
+
+  /** Server locale o Regolo.ai: l'admin preferisce scrivere il nome del modello invece di sceglierlo dalla lista. */
   readonly manualModel = signal<Record<AgentId, boolean>>({
     classifier: false,
     responder: false,
@@ -155,6 +174,9 @@ export class ModelSettingsComponent implements OnInit {
           void this.loadLocalModels(agent);
         }
       }
+      if (this.agents.some((agent) => this.form[agent.provider] === 'regolo')) {
+        void this.loadRegoloModels();
+      }
     } catch (e) {
       console.error(e);
       this.error.set('Impossibile caricare la configurazione dei modelli.');
@@ -174,25 +196,50 @@ export class ModelSettingsComponent implements OnInit {
     const options =
       provider === 'local'
         ? this.localState(agent).models.map((id) => ({ id, label: id }))
-        : CLOUD_MODELS[provider] ?? [];
+        : provider === 'regolo'
+          ? this.regolo().models.map((model) => ({ id: model.id, label: regoloLabel(model) }))
+          : CLOUD_MODELS[provider] ?? [];
     if (current && !options.some((option) => option.id === current)) {
       return [{ id: current, label: `${current} (attuale)` }, ...options];
     }
     return options;
   }
 
-  /** Campo libero per Regolo.ai e per gli altri provider senza una lista disponibile. */
+  /** Il provider ha una lista di modelli letta dal backend (server locale o Regolo.ai). */
+  hasListedModels(agent: AgentConfig): boolean {
+    return LISTED_PROVIDERS.includes(this.form[agent.provider]);
+  }
+
+  /** Stato della lista per il provider dell'agente (server locale o Regolo.ai). */
+  listStatus(agent: AgentConfig): 'idle' | 'loading' | 'ok' | 'error' {
+    return this.form[agent.provider] === 'regolo' ? this.regolo().status : this.localState(agent).status;
+  }
+
+  /** Campo libero se la lista non è disponibile o se l'admin preferisce scrivere il nome. */
   useManualModel(agent: AgentConfig): boolean {
-    const provider = this.form[agent.provider];
-    if (provider === 'local') {
-      return this.manualModel()[agent.id] || this.localState(agent).status === 'error';
+    if (this.hasListedModels(agent)) {
+      return this.manualModel()[agent.id] || this.listStatus(agent) === 'error';
     }
-    return !CLOUD_MODELS[provider];
+    return !CLOUD_MODELS[this.form[agent.provider]];
+  }
+
+  /** Descrizione del modello Regolo.ai selezionato, se il catalogo la fornisce. */
+  regoloDescription(agent: AgentConfig): string {
+    const current = this.form[agent.model]?.trim();
+    return this.regolo().models.find((model) => model.id === current)?.description ?? '';
+  }
+
+  refreshModels(agent: AgentConfig): void {
+    if (this.form[agent.provider] === 'regolo') void this.loadRegoloModels(true);
+    else void this.loadLocalModels(agent);
   }
 
   setManualModel(agent: AgentConfig, manual: boolean): void {
     this.manualModel.update((all) => ({ ...all, [agent.id]: manual }));
-    const models = this.localState(agent).models;
+    const models =
+      this.form[agent.provider] === 'regolo'
+        ? this.regolo().models.map((model) => model.id)
+        : this.localState(agent).models;
     // Tornando alla lista con un nome vuoto, si propone il primo modello disponibile.
     if (!manual && !this.form[agent.model]?.trim() && models.length) {
       this.form[agent.model] = models[0];
@@ -209,6 +256,45 @@ export class ModelSettingsComponent implements OnInit {
       this.form[agent.model] = cloud[0].id;
     }
     if (provider === 'local') void this.loadLocalModels(agent);
+    if (provider === 'regolo') {
+      if (this.regolo().status === 'ok') this.pickFirstRegoloModel(agent);
+      else void this.loadRegoloModels();
+    }
+  }
+
+  async loadRegoloModels(refresh = false): Promise<void> {
+    if (this.regolo().status === 'loading') return;
+    this.regolo.update((state) => ({ ...state, status: 'loading', error: '' }));
+    try {
+      const result = await this.api.invoke(
+        listRegoloModelsApiAiSettingsRegoloModelsGet,
+        refresh ? { refresh: true } : {},
+      );
+      this.regolo.set({ status: 'ok', models: result.models, error: '' });
+      for (const agent of this.agents) {
+        if (this.form[agent.provider] === 'regolo') this.pickFirstRegoloModel(agent);
+      }
+    } catch (e: any) {
+      const detail = typeof e?.error?.detail === 'string' ? e.error.detail : '';
+      this.regolo.set({
+        status: 'error',
+        models: [],
+        error:
+          e?.status === 403
+            ? 'Solo un amministratore può leggere la lista dei modelli.'
+            : e?.status === 503
+              ? detail || 'La chiave Regolo.ai non è configurata nel backend.'
+              : `Impossibile leggere i modelli da Regolo.ai${detail ? ` (${detail})` : ''}.`,
+      });
+    }
+  }
+
+  /** Con il nome vuoto propone il primo modello chat disponibile su Regolo.ai. */
+  private pickFirstRegoloModel(agent: AgentConfig): void {
+    const models = this.regolo().models;
+    if (!this.form[agent.model]?.trim() && models.length) {
+      this.form[agent.model] = models[0].id;
+    }
   }
 
   onUrlCommitted(agent: AgentConfig): void {
